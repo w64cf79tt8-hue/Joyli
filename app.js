@@ -1,16 +1,22 @@
 "use strict";
-const JOYLI_BUILD="20261119110452";
+const JOYLI_BUILD="20261202055402";
 (function(){
 /* ================= ДАННИ ================= */
 const CATS=[
- {key:"k03",label:"0 – 3 г.",short:"0–3 г.",sub:"Бебета",icon:"rattle",banner:"Събития за най-малките",bsub:"0 – 3 години"},
- {key:"k37",label:"3 – 7 г.",short:"3–7 г.",sub:"Детска градина",icon:"mask",banner:"Забавления за малки откриватели",bsub:"3 – 7 години"},
- {key:"k710",label:"7 – 10 г.",short:"7–10 г.",sub:"Начален курс",icon:"flask",banner:"Наука, спорт и игра",bsub:"7 – 10 години"},
- {key:"k1012",label:"10 – 12 г.",short:"10–12 г.",sub:"Прогимназия",icon:"robot",banner:"Приключения за смелите",bsub:"10 – 12 години"},
- {key:"k1218",label:"12 – 18 г.",short:"12–18 г.",sub:"Тийнейджъри",icon:"mic",banner:"Сцена, код и спорт",bsub:"12 – 18 години"},
- {key:"ad",label:"18+",short:"18+",sub:"Възрастни",icon:"glass",banner:"Вечери за възрастни",bsub:"18+ години"}
+ {key:"k03",label:"0 – 3 г.",short:"0–3 г.",sub:"Бебета и малки деца",icon:"rattle",banner:"Събития за най-малките",bsub:"0 – 3 години"},
+ {key:"k37",label:"4 – 7 г.",short:"4–7 г.",sub:"Детска градина",icon:"mask",banner:"Забавления за малки откриватели",bsub:"4 – 7 години"},
+ {key:"k710",label:"8 – 12 г.",short:"8–12 г.",sub:"Ученици",icon:"flask",banner:"Наука, спорт и приключения",bsub:"8 – 12 години"},
+ {key:"k1012",label:"12+",short:"12+",sub:"Тийнейджъри и възрастни",icon:"mic",banner:"Сцена, спорт и вечери за големи",bsub:"над 12 години"}
 ];
-const KID_AGES=["k03","k37","k710","k1012","k1218"];
+const KID_AGES=["k03","k37","k710","k1012"];
+// групите са с включени граници: 0–3, 4–7, 8–12, 12+ (13 и нагоре)
+const AGE_R={k03:[0,3],k37:[4,7],k710:[8,12],k1012:[13,99]};
+// стари обяви без години (преди преминаването към 4 групи) — по старото им значение
+const OLD_YEARS={k03:[0,3],k37:[4,7],k710:[8,10],k1012:[10,12],k1218:[13,18],ad:[18,99]};
+const agesFor=(a,b)=>CATS.map(c=>c.key).filter(k=>a<=AGE_R[k][1]&&b>=AGE_R[k][0]);
+// старите избори на потребителите (6 групи) → новите 4
+const AGE_OLD2NEW={k03:"k03",k37:"k37",k710:"k710",k1012:"k710",k1218:"k1012",ad:"k1012"};
+const migAges=a=>[...new Set((a||[]).map(k=>AGE_OLD2NEW[k]||k).filter(k=>AGE_R[k]))];
 const TYPES=[
  {key:"family",label:"Семейни",icon:"family"},{key:"culture",label:"Култура",icon:"masks"},
  {key:"music",label:"Музика",icon:"note"},{key:"sport",label:"Спорт",icon:"ball"},
@@ -194,12 +200,12 @@ const LIVE={ready:false,events:[],stats:{},settings:{fee_eur:1,free_until:"2027-
   me:null,email:null,bookings:[],favs:[],follows:[],myReviews:{},notifs:[],threads:[],reviews:{},attendees:{},myFees:0,
   admin:{users:[],threads:[],casts:[],totals:{attended:0,fees:0}}};
 const S={tab:"home",city:saved.city||"sof",pos:saved.pos||null,posSrc:saved.posSrc||"area",radius:saved.radius||3,
-  guestInterests:saved.guestInterests||null,seenWelcome:!!saved.seenWelcome,F:defaultF(),FD:null,screens:[],sel:null,savedTab:"events",
+  guestInterests:saved.guestInterests?(saved.guestInterests.av===2?saved.guestInterests:Object.assign({},saved.guestInterests,{ages:migAges(saved.guestInterests.ages),av:2})):null,seenWelcome:!!saved.seenWelcome,F:defaultF(),FD:null,screens:[],sel:null,savedTab:"events",
   ob:{picks:[],ages:[]},pending:null,cal:null,email:null};
 const GUEST={name:"Гост",role:"guest",status:"approved",orgId:null,bookings:[],favs:[],myReviews:{},interests:null,follows:[],favCities:[],notif:true};
 const loggedIn=()=>!!LIVE.me;
 const myOrg=()=>LIVE.me&&LIVE.me.role==="org"?LIVE.me.id:null;
-const normInt=i=>i&&Array.isArray(i.picks)&&(i.picks.length||(i.ages||[]).length||i.set)?{picks:i.picks,ages:i.ages||[]}:null;
+const normInt=i=>i&&Array.isArray(i.picks)&&(i.picks.length||(i.ages||[]).length||i.set)?{picks:i.picks,ages:i.av===2?(i.ages||[]):migAges(i.ages)}:null;
 function U(){const p=LIVE.me;if(!p)return GUEST;
   return{name:p.full_name||"",role:p.role,status:p.status,orgId:p.role==="org"?p.id:null,bookings:activeBookings(),favs:LIVE.favs,myReviews:LIVE.myReviews,
     interests:normInt(p.interests),follows:LIVE.follows,favCities:p.fav_cities||[],notif:p.notify,polVer:p.policy_version,polAt:p.policy_accepted_at?Date.parse(p.policy_accepted_at):null,city:p.home_city}}
@@ -227,14 +233,13 @@ const WEVERY=["всяка неделя","всеки понеделник","вс�
 // резервацията важи за текущата дата на събитието
 const curBk=b=>{const e=findEv(b.event_id);return!e||!e.repeat||!b.occurs_at||Math.abs(Date.parse(b.occurs_at)-Date.parse(e.start))<12*36e5};
 // свободна възраст: събитие „4 – 10 г.“ се показва във всички групи, които застъпва
-const AGE_R={k03:[0,3],k37:[3,7],k710:[7,10],k1012:[10,12],k1218:[12,18],ad:[18,99]};
-const agesFor=(a,b)=>{const hi=Math.max(b,a+1);return CATS.map(c=>c.key).filter(k=>a<AGE_R[k][1]&&hi>AGE_R[k][0])};
+
 const ageLabel=(a,b)=>b>=99?(a>=18?"18+":`от ${a} г.`):a===b?`${a} г.`:`${a} – ${b} г.`;
 const evAges=e=>e.cats&&e.cats.length?e.cats:[e.cat];
 const isExt=id=>String(id||"").startsWith("ext:");
 const extKey=n=>"ext:"+String(n).trim().toLowerCase().replace(/\s+/g," ");
 function mapEv(r){const xo=r.ext_org&&r.ext_org.trim()?extKey(r.ext_org):null;if(xo&&!ORGS[xo])ORGS[xo]=orgEntry(xo,r.ext_org.trim());
-  const amin=r.age_min!=null?+r.age_min:(AGE_R[r.age]||[0,99])[0],amax=r.age_max!=null?+r.age_max:(AGE_R[r.age]||[0,99])[1],cats=agesFor(amin,amax);
+  const amin=r.age_min!=null?+r.age_min:(OLD_YEARS[r.age]||[0,99])[0],amax=r.age_max!=null?+r.age_max:(OLD_YEARS[r.age]||[0,99])[1],cats=agesFor(amin,amax);
   return{id:r.id,city:r.city_id,cat:r.age,amin,amax,cats:cats.length?cats:[r.age],ageL:ageLabel(amin,amax),type:r.type,title:r.title,org:xo||r.organizer_id,owner:r.organizer_id,ext:r.ext_url||null,extOrg:r.ext_org||null,repeat:!!r.repeat_weekly,start0:r.starts_at,desc:r.description||"",price:+r.price_eur||0,booking:r.booking,dur:r.duration_min,icon:r.icon||"star",photo:r.photo_url||null,
   venue:r.venue||(ORGS[xo||r.organizer_id]?.name)||"",address:r.address||"",area:r.area,lat:+r.lat,lng:+r.lng,start:nextOcc(r.starts_at,r.duration_min,r.repeat_weekly),cap:r.capacity,mod:r.mod_status,modNote:r.mod_note,cancelled:r.cancelled,
   updatedAt:r.updated_at?Date.parse(r.updated_at):null,createdAt:Date.parse(r.created_at),reviews:[],pop:0,sampleAtt:[]}}
@@ -244,7 +249,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const city=()=>CITIES.find(c=>c.id===S.city);
 const cityName=id=>CITIES.find(c=>c.id===id)?.name||"";
-const catOf=k=>CATS.find(c=>c.key===k);
+const catOf=k=>CATS.find(c=>c.key===k)||CATS.find(c=>c.key===AGE_OLD2NEW[k])||CATS[0];
 const typeOf=k=>TYPES.find(t=>t.key===k)||TYPES[7];
 function dist(a,b,c,d){const R=6371,r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
 const fmtKm=k=>k<1?Math.max(50,Math.round(k*100)*10)+" м":k.toFixed(1).replace(".",",")+" км";
@@ -1612,7 +1617,7 @@ function openEventForm(editId,dupId){
   // дубликат: същият ден и час седмица по-късно (и след това, докато датата е в бъдещето)
   const sd=src?new Date(src.start):new Date(today.getTime()+864e5+10.5*36e5);
   if(!ex&&dupId){do{sd.setDate(sd.getDate()+7)}while(sd.getTime()<Date.now()+36e5)}
-  const v=src?{...src}:{title:"",cat:"k37",amin:3,amax:7,type:"workshop",area:c.areas[0][0],address:"",price:0,dur:60,cap:20,booking:!adm,desc:""};
+  const v=src?{...src}:{title:"",cat:"k37",amin:4,amax:7,type:"workshop",area:c.areas[0][0],address:"",price:0,dur:60,cap:20,booking:!adm,desc:""};
   const booked=ex?bookedCount(ex):0;
   const areaOpts=()=>c.areas.map((a,i)=>`<option value="${i}"${a[0]===v.area?" selected":""}>${esc(a[0])}</option>`).join("");
   openSheet(`${sheetHead(ex?"Редакция на събитие":dupId?"Дубликат на събитие":"Ново събитие",ex&&booked?booked+" души са запазили място. Ще видят, че събитието е обновено.":ex?"":dupId?"Всичко е копирано, а датата е преместена с една седмица напред. Промени каквото трябва.":adm?"Публикува се веднага, без одобрение.":"Публикуването е безплатно.")}
@@ -1625,7 +1630,7 @@ function openEventForm(editId,dupId){
     <p class="hint" style="margin:-4px 0 0">Посетителите ще отиват на този линк, за да запазят място. Остави празно при свободен вход.</p>
     <label class="field">Град<select id="fCity">${CITIES.map(x=>`<option value="${x.id}"${x.id===c.id?" selected":""}>${esc(x.name)}</option>`).join("")}</select></label>`:""}
     <label>Заглавие<input type="text" id="fTitle" maxlength="80" value="${esc(v.title)}" placeholder="напр. Куклен театър „Пинокио“"></label>
-    <div class="row2"><label>Възраст от (г.)<input type="number" id="fAmin" inputmode="numeric" min="0" max="98" value="${v.amin??(AGE_R[v.cat]||[3])[0]}"></label><label>до (г.)<input type="number" id="fAmax" inputmode="numeric" min="0" max="99" value="${(v.amax??(AGE_R[v.cat]||[0,7])[1])>=99?"":(v.amax??(AGE_R[v.cat]||[0,7])[1])}" placeholder="без граница"></label></div>
+    <div class="row2"><label>Възраст от (г.)<input type="number" id="fAmin" inputmode="numeric" min="0" max="98" value="${v.amin??(OLD_YEARS[v.cat]||[4])[0]}"></label><label>до (г.)<input type="number" id="fAmax" inputmode="numeric" min="0" max="99" value="${(v.amax??(OLD_YEARS[v.cat]||[0,7])[1])>=99?"":(v.amax??(OLD_YEARS[v.cat]||[0,7])[1])}" placeholder="без граница"></label></div>
     <p class="hint" id="fAgeHint" style="margin:-4px 0 0"></p>
     <div class="row2"><label class="field">Вид<select id="fType">${TYPES.map(t=>`<option value="${t.key}"${t.key===v.type?" selected":""}>${t.label}</option>`).join("")}</select></label></div>
     <div><span class="hint" style="font-weight:700">Корица</span>
@@ -1650,7 +1655,7 @@ function openEventForm(editId,dupId){
   drawPrev();
   $("#fType").addEventListener("change",drawPrev);
   const ageRead=()=>{const a=parseInt($("#fAmin").value,10),bv=$("#fAmax").value.trim(),b=bv===""?99:parseInt(bv,10);return{a,b,ok:Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&a<=98&&b>=a&&b<=99}};
-  const ageHint=()=>{const r=ageRead(),h=$("#fAgeHint");if(!r.ok){h.textContent="Въведи възраст от–до в години. За възрастни: от 18, „до“ остави празно.";return}
+  const ageHint=()=>{const r=ageRead(),h=$("#fAgeHint");if(!r.ok){h.textContent="Въведи възраст от–до в години. Ако няма горна граница (напр. 12+ или за възрастни), остави „до“ празно.";return}
     const ks=agesFor(r.a,r.b);h.textContent=`Етикет „${ageLabel(r.a,r.b)}“ · ще се вижда в ${ks.length>1?"групите":"групата"}: ${ks.map(k=>catOf(k).short).join(", ")}`};
   ["#fAmin","#fAmax"].forEach(s=>$(s).addEventListener("input",ageHint));ageHint();
   $("#fDate").addEventListener("change",e=>{const p=e.target.value.split("-").map(Number);if(p.length===3)$("#fRepL").textContent="Повтаря се "+WEVERY[new Date(p[0],p[1]-1,p[2]).getDay()]});
@@ -1813,7 +1818,7 @@ async function afterLogin(isNew,err){
 function signInPolicyCheck(){if(needsPolicy())setTimeout(openPolicyGate,60)}
 function need(type,id,msg){if(loggedIn()){const st=U().status;if(["book","review","newEv"].includes(type)&&st&&st!=="approved"){toast(st==="pending"?"Профилът ти чака одобрение от администратор. Ще можеш да го направиш след потвърждение.":"Профилът ти не е активен. Пиши ни от Профил → Съобщения.");return true}return false}S.pending={type,id};openAuth("login",msg);return true}
 function startOb(){const I=S.interests;S.ob={picks:I?I.picks.slice():[],ages:I?I.ages.slice():[]};push("interests",{step:0})}
-function finishOb(){const I={picks:S.ob.picks.slice(),ages:S.ob.ages.slice()};if(loggedIn()){LIVE.me.interests=Object.assign({set:true},I);saveProfile({interests:LIVE.me.interests}).catch(e=>toast(bgErr(e)))}else S.guestInterests=I;S.seenWelcome=true;persist();S.screens=[];S.tab="home";closeSheet();renderAll();scrollTo(0,0);confetti(innerWidth/2,innerHeight/3);toast("Готово! Подредихме събитията по твоите интереси.")}
+function finishOb(){const I={picks:S.ob.picks.slice(),ages:S.ob.ages.slice(),av:2};if(loggedIn()){LIVE.me.interests=Object.assign({set:true},I);saveProfile({interests:LIVE.me.interests}).catch(e=>toast(bgErr(e)))}else S.guestInterests=I;S.seenWelcome=true;persist();S.screens=[];S.tab="home";closeSheet();renderAll();scrollTo(0,0);confetti(innerWidth/2,innerHeight/3);toast("Готово! Подредихме събитията по твоите интереси.")}
 function setTarget(fn){const t=S.screens.some(s=>s.name==="filters")?S.FD:S.F;fn(t)}
 
 /* ================= КЛИКОВЕ ================= */
